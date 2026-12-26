@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script src="/theme-init.js"></script>
+  <title>VoltOpt — Commercial BESS Optimization &amp; 10-Year NPV Decision Model</title>
+  <meta name="description" content="Exact Bellman Dynamic Programming battery storage dispatch optimizer, 10-year NPV capital budgeting, 2D BUY/PASS break-even frontier, and seeded Monte Carlo forecast-error stress tester." />
+  <link rel="canonical" href="https://voltopt.vercel.app/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="VoltOpt — Commercial BESS Optimization &amp; 10-Year NPV Decision Model" />
+  <meta property="og:description" content="Bellman DP dispatch optimizer, analytical LP upper-bound validation, exact CAPEX/spread flip points, and deterministic seeded forecast-error analysis." />
+  <meta property="og:image" content="https://voltopt.vercel.app/logo.svg" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="stylesheet" href="/styles.css?v=1.0" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <img src="/logo.svg" alt="VoltOpt logo" class="brand-logo" width="38" height="38" />
+      <div class="brand-copy">
+        <div class="brand-row">
+          <h1>VoltOpt</h1>
+          <span class="pill pill-accent">Optimization &amp; Decision Science</span>
+          <span class="pill pill-muted">Bellman DP · Seed 20261227</span>
+        </div>
+        <p class="subtitle">Commercial Battery Energy Storage (BESS) Dispatch Optimizer, 10Y NPV Capital Budgeting &amp; Break-Even Decision Model</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="btnPaperScenario" class="btn btn-secondary">Paper Scenario</button>
+      <button type="button" id="btnExportCsv" class="btn btn-secondary">Export CSV</button>
+      <button type="button" id="btnExportJson" class="btn btn-secondary">Export JSON</button>
+      <button type="button" id="btnThemeToggle" class="btn btn-primary" aria-label="Switch color theme">Light Mode</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="kpi-strip" aria-label="Executive Decision Summary">
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Investment Decision &amp; 10Y NPV</span>
+          <span id="kpiVerdictBadge" class="verdict-badge verdict-buy">BUY</span>
+        </div>
+        <div id="kpiNpv" class="kpi-value">+€28,029</div>
+        <div id="kpiNpvSub" class="kpi-sub">IRR 13.9% vs. 8.0% WACC · Payback 5.1 yrs</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Optimal Bellman DP Savings</span>
+          <span id="kpiBeatBadge" class="pill pill-emerald">+29.6% vs Naive</span>
+        </div>
+        <div id="kpiDailySaving" class="kpi-value">€62.81 / day</div>
+        <div id="kpiDailySub" class="kpi-sub">Naive €48.48 (-€4.5k NPV) · Bound &lt;= €185.58</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">NPV-Maximizing Size (E*)</span>
+          <span id="kpiBestSizeBadge" class="pill pill-sky">Peak NPV</span>
+        </div>
+        <div id="kpiBestSize" class="kpi-value">200 kWh</div>
+        <div id="kpiBestSizeSub" class="kpi-sub">Max 10Y NPV +€41,318 · IRR 24.2%</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Break-Even CAPEX Flip (K*)</span>
+          <span id="kpiHeadroomBadge" class="pill pill-amber">+€63.7 headroom</span>
+        </div>
+        <div id="kpiFlipCapex" class="kpi-value">€323.66 / kWh</div>
+        <div id="kpiFlipSub" class="kpi-sub">BUY flips to PASS if spread &lt; €169/MWh or err &gt;= 35%</div>
+      </article>
+    </section>
+
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Model Parameters and Constraints">
+        <div class="panel-head">
+          <h2>Model Parameters</h2>
+          <span id="sidebarSpreadBadge" class="pill pill-amber">Spread €206/MWh</span>
+        </div>
+
+        <div class="field-full">
+          <label for="profileSelect">European Tariff &amp; Facility Load Archetype</label>
+          <select id="profileSelect">
+            <option value="hupx_summer_duck">HUPX / EPEX Summer Solar Duck (BUY)</option>
+            <option value="epex_winter_peak">EPEX Winter Wind-Lull Peak</option>
+            <option value="industrial_low_spread">Industrial Low-Spread Tariff (PASS)</option>
+          </select>
+        </div>
+
+        <div class="param-grid">
+          <div class="field">
+            <label for="inputCapacity">Battery Size E (kWh)</label>
+            <input id="inputCapacity" type="number" min="0" max="1000" step="25" value="400" />
+          </div>
+          <div class="field">
+            <label for="inputCRate">C-Rate (h⁻¹)</label>
+            <input id="inputCRate" type="number" min="0.2" max="1.0" step="0.05" value="0.5" />
+          </div>
+          <div class="field">
+            <label for="inputCapex">CAPEX (€/kWh)</label>
+            <input id="inputCapex" type="number" min="80" max="600" step="10" value="260" />
+          </div>
+          <div class="field">
+            <label for="inputSpreadMult">Spread Scale (×)</label>
+            <input id="inputSpreadMult" type="number" min="0" max="2.5" step="0.05" value="1.0" />
+          </div>
+          <div class="field">
+            <label for="inputEfficiency">Round-Trip η (%)</label>
+            <input id="inputEfficiency" type="number" min="60" max="98" step="1" value="88" />
+          </div>
+          <div class="field">
+            <label for="inputWear">Wear Cost (€/kWh)</label>
+            <input id="inputWear" type="number" min="0" max="0.15" step="0.005" value="0.025" />
+          </div>
+          <div class="field">
+            <label for="inputDemand">Demand (€/kW·mo)</label>
+            <input id="inputDemand" type="number" min="0" max="35" step="1" value="12" />
+          </div>
+          <div class="field">
+            <label for="inputWacc">WACC Discount (%)</label>
+            <input id="inputWacc" type="number" min="0" max="25" step="0.5" value="8.0" />
+          </div>
+          <div class="field">
+            <label for="inputForecastErr">Forecast Err σ (%)</label>
+            <input id="inputForecastErr" type="number" min="0" max="80" step="5" value="15" />
+          </div>
+          <div class="field">
+            <label for="inputSeed">PRNG Seed</label>
+            <input id="inputSeed" type="number" min="1" max="99999999" step="1" value="20261227" />
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" id="btnApplyOptimalSize" class="btn btn-emerald-outline">Apply Optimal E*</button>
+          <button type="button" id="btnLoadPassCase" class="btn btn-rose-outline">Test PASS Regime</button>
+        </div>
+
+        <div class="proof-box" aria-live="polite">
+          <h3>Live Constraint &amp; Bound Proofs</h3>
+          <ul id="proofList" class="proof-list"></ul>
+        </div>
+      </aside>
+
+      <section class="main-stage">
+        <div class="tabs-bar">
+          <div role="tablist" aria-label="VoltOpt Analysis Views" class="tablist">
+            <button type="button" role="tab" id="tab-dispatch" aria-selected="true" tabindex="0">Dispatch &amp; Validation</button>
+            <button type="button" role="tab" id="tab-breakeven" aria-selected="false" tabindex="-1">Size &amp; 2D Break-Even</button>
+            <button type="button" role="tab" id="tab-stress" aria-selected="false" tabindex="-1">Forecast Stress Test</button>
+            <button type="button" role="tab" id="tab-equations" aria-selected="false" tabindex="-1">Equations &amp; Reproducibility</button>
+          </div>
+          <span id="stageStatusPill" class="pill pill-muted">Exact Bellman DP · 40 SoC states</span>
+        </div>
+
+        <!-- TAB 1: DISPATCH & VALIDATION -->
+        <div role="tabpanel" id="panel-dispatch" aria-labelledby="tab-dispatch">
+          <div class="panel-inner">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3>24-Hour Optimal Bellman DP Dispatch vs. Facility Load &amp; Spot Tariff</h3>
+                  <p id="dispatchChartSub" class="card-sub">Top: hourly spot tariff (€/MWh) &amp; battery SoC (%). Bottom: original load vs. peak-shaved grid import (kW).</p>
+                </div>
+                <span id="dispatchPeakBadge" class="pill pill-emerald">Peak Shaved: 16.8 kW</span>
+              </div>
+              <div id="dispatchChartHost" class="chart-host"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3>3-Way Validation: Baselines vs. Bellman DP vs. Time-Relaxed LP Upper Bound</h3>
+                  <p class="card-sub">Proves exact algorithmic dominance (Naive ToU &lt; Bellman DP &lt;= Closed-Form Relaxation Bound)</p>
+                </div>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="validation-caption" class="table-wrapper">
+                <table class="data-table">
+                  <caption id="validation-caption" class="sr-only">Daily dispatch and 10-year NPV validation comparison</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Strategy / Bound</th>
+                      <th scope="col">Daily Saving</th>
+                      <th scope="col">Energy vs. Peak</th>
+                      <th scope="col">Peak Grid</th>
+                      <th scope="col">10Y NPV</th>
+                      <th scope="col">IRR</th>
+                      <th scope="col">Verdict</th>
+                    </tr>
+                  </thead>
+                  <tbody id="validationTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SIZE & 2D BREAK-EVEN -->
+        <div role="tabpanel" id="panel-breakeven" aria-labelledby="tab-breakeven" hidden>
+          <div class="panel-inner">
+            <div class="flip-grid">
+              <article class="mini-card">
+                <span class="mini-label">CAPEX Flip Threshold (K*)</span>
+                <div id="flipCapexVal" class="mini-value">€323.66/kWh</div>
+                <p id="flipCapexDesc" class="mini-sub">Exact closed-form CAPEX where 10Y NPV = €0</p>
+              </article>
+              <article class="mini-card">
+                <span class="mini-label">Tariff Spread Flip (s*)</span>
+                <div id="flipSpreadVal" class="mini-value">€169.5/MWh</div>
+                <p id="flipSpreadDesc" class="mini-sub">82.3% of baseline daily spot spread</p>
+              </article>
+              <article class="mini-card">
+                <span class="mini-label">Discount Rate Flip (r* = IRR)</span>
+                <div id="flipWaccVal" class="mini-value">13.89%</div>
+                <p id="flipWaccDesc" class="mini-sub">BUY holds while facility WACC &lt; IRR</p>
+              </article>
+            </div>
+
+            <div class="two-col">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>Optimal Battery Size Sweep (0–800 kWh)</h3>
+                    <p class="card-sub">Concave 10Y NPV curve revealing diminishing returns and exact optimal capacity E*</p>
+                  </div>
+                </div>
+                <div id="sizeChartHost" class="chart-host"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>2D BUY vs. PASS Break-Even Phase Frontier</h3>
+                    <p class="card-sub">Turnkey CAPEX (€/kWh) vs. Tariff Spread Multiplier — star marks active scenario</p>
+                  </div>
+                </div>
+                <div id="phaseChartHost" class="chart-host"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: FORECAST STRESS TEST -->
+        <div role="tabpanel" id="panel-stress" aria-labelledby="tab-stress" hidden>
+          <div class="panel-inner">
+            <div class="flip-grid four-up">
+              <article class="mini-card">
+                <span class="mini-label">Perfect-Foresight Bias</span>
+                <div id="mcBiasVal" class="mini-value">-7.3%</div>
+                <p class="mini-sub">Daily savings lost to day-ahead price error</p>
+              </article>
+              <article class="mini-card">
+                <span class="mini-label">Realized Median 10Y NPV</span>
+                <div id="mcMedianVal" class="mini-value">+€18,554</div>
+                <p id="mcRangeSub" class="mini-sub">P5 €186 · P95 €26,377</p>
+              </article>
+              <article class="mini-card">
+                <span class="mini-label">Probability NPV &gt; €0</span>
+                <div id="mcProbVal" class="mini-value">96.0%</div>
+                <p id="mcSeedSub" class="mini-sub">N = 100 runs · Seed 20261227</p>
+              </article>
+              <article class="mini-card">
+                <span class="mini-label">Model-Misleads Threshold</span>
+                <div id="mcMisleadVal" class="mini-value">σ &gt;= 35%</div>
+                <p class="mini-sub">Error level where perfect BUY drops to PASS</p>
+              </article>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3>Seeded Monte Carlo Realized 10Y NPV Distribution (Deterministic Mulberry32 PRNG)</h3>
+                  <p id="mcChartSub" class="card-sub">Controller optimizes on noisy day-ahead forecasts, then settles physically at true spot prices.</p>
+                </div>
+                <button type="button" id="btnRerunMc" class="btn btn-secondary">Re-Run Seed</button>
+              </div>
+              <div id="mcChartHost" class="chart-host"></div>
+            </div>
+
+            <div class="card">
+              <h3>When This Model Misleads &amp; Structural Limitations</h3>
+              <ul id="limitationsList" class="prose-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: EQUATIONS & REPRODUCIBILITY -->
+        <div role="tabpanel" id="panel-equations" aria-labelledby="tab-equations" hidden>
+          <div class="panel-inner">
+            <div class="card">
+              <h3>Variables, Physical Units &amp; Paper Scenario Parameters</h3>
+              <div tabindex="0" role="region" aria-labelledby="vars-caption" class="table-wrapper">
+                <table class="data-table">
+                  <caption id="vars-caption" class="sr-only">Model symbols, definitions, units and default paper values</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Symbol</th>
+                      <th scope="col">Quantity</th>
+                      <th scope="col">Unit</th>
+                      <th scope="col">Paper Value</th>
+                      <th scope="col">Role in Model</th>
+                    </tr>
+                  </thead>
+                  <tbody id="varsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="card">
+                <h3>Core Equations &amp; Upper-Bound Theorem</h3>
+                <ul class="prose-list">
+                  <li><strong>State Transition:</strong> SoC(t+1) = SoC(t) + √η · P_ch(t) − P_dis(t) / √η, bounded by 0.10E &lt;= SoC(t) &lt;= 0.90E with cyclic conservation SoC(24) = SoC(0).</li>
+                  <li><strong>Parametric Peak-Cap Bellman Recursion:</strong> For fixed peak import cap M (kW), V_t(s) = min [ c(t)·(L(t) + P_ch − P_dis) + d·P_dis + V_{t+1}(s') ] subject to 0 &lt;= L(t) + P_ch − P_dis &lt;= M. Outer sweep minimizes J(M) = V_0(SoC_min; M) + (12γ/365)·M.</li>
+                  <li><strong>Time-Relaxed LP Upper Bound:</strong> Dropping chronological SoC coupling while retaining cyclic energy balance yields a 1D transportation LP matching lowest-price charge slots to highest-price discharge slots, plus peak-shave cap min(P_max, 0.80E·√η, L_max − avg(L)).</li>
+                  <li><strong>10-Year DCF &amp; Exact CAPEX Flip:</strong> NPV = −K·E + Σ_{y=1..T} [365·ΔJ·(1−δ)^{y−1} − om·K·E] / (1+r)^y. Setting NPV = 0 yields closed-form K* = PV(GrossSavings) / [E·(1 + om·A(r,T))].</li>
+                </ul>
+              </div>
+
+              <div class="card">
+                <h3>Judge Reproducibility &amp; AI Assistance Disclosure</h3>
+                <ul class="prose-list">
+                  <li><strong>1-Command Reproduction:</strong> Clone <code>github.com/nonamehun12/voltopt</code> (Node &gt;= 20, zero dependencies) and run <code>npm run reproduce</code> + <code>npm test</code>. Exact Seed = <code>20261227</code> reproduces every figure to 4 decimal places.</li>
+                  <li><strong>Data Attribution:</strong> Representative 24h European hourly spot profiles stylized from public HUPX / EPEX Spot 2024–2026 auction shapes and typical 250 kW commercial campus demand profiles (zero proprietary or private data).</li>
+                  <li><strong>AI Assistance Disclosure:</strong> Built with AI coding assistance (Antigravity / Gemini) for UI scaffolding, CSS styling, and SVG rendering. All mathematical formulations (Bellman DP recursion, cyclic conservation, LP upper bound, DCF/IRR, closed-form CAPEX flip, Mulberry32 Monte Carlo) were independently audited and proven via automated unit tests (<code>npm test</code>) and deterministic CLI reproduction.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>VoltOpt · Built for Global Mathematical Modeling &amp; Innovation Challenge 2026 · Optimization &amp; Decision Science Track · Zero-Tracking Client-Side Math Engine</span>
+  </footer>
+
+  <script type="module" src="/app.js?v=1.0"></script>
+</body>
+</html>
