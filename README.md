@@ -12,7 +12,7 @@
 **Decision:** Should a `250 kW` European commercial/university facility facing dynamic hourly day-ahead spot electricity tariffs (`HUPX / EPEX Spot`) **BUY** or **PASS** on a Behind-the-Meter Commercial Battery Energy Storage System (BESS) — and what battery size `E*` (`kWh`) and hourly dispatch schedule maximizes 10-year Net Present Value (`NPV`)?
 
 **Key Reproducible Findings (`PAPER_SCENARIO`, `Seed = 20261227`, `E = 400 kWh`, `CAPEX = €260/kWh`, `WACC = 8%`):**
-1. **Control Algorithm Flips Investment Viability:** Under a Naive Fixed Time-of-Use rule (`01:00–04:00` charge, `17:00–20:00` discharge), the `400 kWh` battery saves `€48.48/day` and **loses money** (`10Y NPV = -€4,494.61`). Exact **Parametric Peak-Cap + Bellman Dynamic Programming** discovers the midday solar-duck second cycle and coordinates evening peak shaving, unlocking **`€62.81/day` (`+29.57%` vs. Naive)** and flipping the exact same hardware to **`BUY` (`10Y NPV = +€28,028.79`, `IRR = 13.89%`, Payback `5.09 yrs`)** — strictly inside the **Time-Relaxed LP Upper Bound (`<= €185.58/day`)**.
+1. **Control Algorithm Flips Investment Viability:** Under a Naive Fixed Time-of-Use rule (`01:00–05:00` charge, `17:00–21:00` discharge), the `400 kWh` battery saves `€48.48/day` and produces negative 10-year NPV (`-€4,494.61`, `MARGINAL` band). Exact **Parametric Peak-Cap + Bellman Dynamic Programming** discovers the midday solar-duck second cycle and coordinates evening peak shaving, unlocking **`€62.81/day` (`+29.57%` vs. Naive)** and flipping the exact same hardware into a strong **`BUY` (`10Y NPV = +€28,028.79`, `IRR = 13.89%`, Payback `5.09 yrs`)** — strictly inside the **Time-Relaxed LP Upper Bound (`<= €185.58/day`)**.
 2. **Right-Sizing Dominates Overbuilding:** Sweeping `0–800 kWh` reveals a concave NPV curve peaking at **`E* = 200 kWh` (`10Y NPV = +€41,317.96`, `IRR = 24.20%`)**, while oversizing to `800 kWh` flips back to **`PASS` (`-€17,262.72`)**.
 3. **Exact Recommendation Flip Thresholds (`NPV = €0` for `400 kWh`):**
    - **CAPEX Flip (`K*`):** BUY flips to PASS above **`€323.66/kWh`** (`+€63.66/kWh` headroom)
@@ -20,7 +20,7 @@
    - **WACC Flip (`r*`):** BUY flips to PASS above **`13.89%`** (= exact project IRR)
 4. **When the Model Misleads (Seeded Monte Carlo Forecast-Error Stress Test, `N = 100`, `Seed = 20261227`):**
    - At `σ = 15%` day-ahead spot forecast error, real-world dispatch loses **`-7.25%`** of ideal daily savings (`Perfect-Foresight Bias`), dropping median realized 10Y NPV from `€28,028.79` to **`€18,554.30`** (`P5 = +€186.46`, `P95 = +€26,377.35`, `96.0%` probability `NPV > 0`).
-   - Deterministic perfect-foresight dispatch **misleads** (predicting BUY while median realized NPV drops to PASS) once day-ahead forecast error reaches **`σ >= 35%`**.
+   - Deterministic perfect-foresight dispatch **misleads** (predicting positive NPV / BUY while median realized NPV turns `<= €0`) once day-ahead forecast error reaches **`σ >= 35%`**.
 
 ---
 

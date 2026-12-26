@@ -69,9 +69,10 @@ export function findFlipPoints(params) {
       ? baseFin.pvGrossSavingsEur / capexMultiplier
       : 0;
 
-  // 2. Exact break-even spread ratio via bisection over [0, 2.5] at full DP resolution
+  // 2. Exact break-even spread ratio via bisection over [0, 2.5] against unscaled base tariff
+  const rawPrices = params.basePricesMwh ?? params.pricesMwh;
   const evalNpvAtSpread = (ratio) => {
-    const scaled = scalePrices(params.pricesMwh, ratio);
+    const scaled = scalePrices(rawPrices, ratio);
     const disp = solveOptimalDispatch({ ...params, pricesMwh: scaled });
     return evaluateBessFinance(disp, params).npvEur;
   };
@@ -95,7 +96,7 @@ export function findFlipPoints(params) {
     minBreakevenSpreadRatio = (lo + hi) / 2;
   }
 
-  const baseSpreadMwh = getPriceSpreadMwh(params.pricesMwh);
+  const baseSpreadMwh = getPriceSpreadMwh(rawPrices);
   const minBreakevenSpreadMwh =
     minBreakevenSpreadRatio !== null ? baseSpreadMwh * minBreakevenSpreadRatio : null;
 
@@ -117,8 +118,9 @@ export function computeBreakEvenGrid(
   capexValues = [160, 200, 240, 280, 320, 360, 420],
   spreadRatios = [1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.4]
 ) {
+  const rawPrices = params.basePricesMwh ?? params.pricesMwh;
   const cells = spreadRatios.map((spreadRatio) => {
-    const scaledPrices = scalePrices(params.pricesMwh, spreadRatio);
+    const scaledPrices = scalePrices(rawPrices, spreadRatio);
     const spreadMwh = getPriceSpreadMwh(scaledPrices);
     const disp = solveOptimalDispatch({ ...params, pricesMwh: scaledPrices });
 
@@ -183,11 +185,12 @@ function simulateForecastErrorRuns(params, runs, errorPct, seed, dpOptions) {
   }
 
   const sortedNpv = [...npvSamples].sort((a, b) => a - b);
-  const meanRealizedDailySavingEur = sumRealizedDaily / runs;
-  const foresightBiasPct =
+  const meanRealizedDailySavingEur = sigma <= EPS ? perfectDisp.dailySavingEur : sumRealizedDaily / runs;
+  const rawBiasPct =
     perfectDisp.dailySavingEur > EPS
-      ? Math.max(0, ((perfectDisp.dailySavingEur - meanRealizedDailySavingEur) / perfectDisp.dailySavingEur) * 100)
+      ? ((perfectDisp.dailySavingEur - meanRealizedDailySavingEur) / perfectDisp.dailySavingEur) * 100
       : 0;
+  const foresightBiasPct = rawBiasPct < 1e-9 ? 0 : rawBiasPct;
 
   return {
     perfectDailySavingEur: perfectDisp.dailySavingEur,

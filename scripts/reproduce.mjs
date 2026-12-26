@@ -15,7 +15,7 @@ import { findFlipPoints, runForecastStressTest } from "../public/engine/sensitiv
 
 const profile = TARIFF_PROFILES[PAPER_SCENARIO.profileId];
 const pricesMwh = scalePrices(profile.pricesMwh, PAPER_SCENARIO.spreadMultiplier);
-const params = { ...PAPER_SCENARIO, pricesMwh, loadKw: profile.loadKw };
+const params = { ...PAPER_SCENARIO, basePricesMwh: profile.pricesMwh, pricesMwh, loadKw: profile.loadKw };
 
 const base = solveBaselineNoBattery(pricesMwh, profile.loadKw, params.demandChargeEurPerKwMonth);
 const naive = solveNaiveTouDispatch(params);

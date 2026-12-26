@@ -20,9 +20,9 @@ function solveIrrPct(cashFlows) {
   const totalInflow = cashFlows.slice(1).reduce((s, v) => s + v, 0);
   if (totalInflow <= EPS) return null;
 
-  // Check lower bound (-0.80) and upper bound (3.0 = 300%)
+  // Check lower bound (-0.80) and upper bound (20.0 = 2000%)
   let lo = -0.8;
-  let hi = 3.0;
+  let hi = 20.0;
   const fLo = computeNpv(cashFlows, lo);
   const fHi = computeNpv(cashFlows, hi);
   if (fLo < 0 || fHi > 0) return null;
@@ -110,18 +110,18 @@ export function evaluateBessFinance(dispatchResult, params) {
   const lcosEurPerKwh =
     pvDischargedKwh > EPS ? (capexEur + pvOmEur + pvDegradationEur) / pvDischargedKwh : null;
 
-  const marginBand = Math.max(1500, capexEur * 0.05);
+  const marginBand = capexEur <= EPS ? 0 : Math.max(1500, capexEur * 0.05);
   let verdict;
   let verdictReason;
   if (npvEur > marginBand) {
     verdict = "BUY";
-    verdictReason = `Positive 10Y NPV (+€${Math.round(npvEur).toLocaleString("en-US")}) exceeds the +5% CAPEX decision buffer with IRR ${irrPct !== null ? irrPct.toFixed(1) + "%" : "N/A"} vs. ${(discountRate * 100).toFixed(1)}% WACC.`;
+    verdictReason = `Positive ${years}Y NPV (+€${Math.round(npvEur).toLocaleString("en-US")}) exceeds the +5% CAPEX decision buffer with IRR ${irrPct !== null ? irrPct.toFixed(1) + "%" : "N/A"} vs. ${(discountRate * 100).toFixed(1)}% WACC.`;
   } else if (npvEur >= -marginBand) {
     verdict = "MARGINAL";
-    verdictReason = `NPV (€${Math.round(npvEur).toLocaleString("en-US")}) sits within ±5% of CAPEX break-even — sensitive to forecast error or CAPEX shifts.`;
+    verdictReason = `${years}Y NPV (€${Math.round(npvEur).toLocaleString("en-US")}) sits within ±5% of CAPEX break-even — sensitive to forecast error or CAPEX shifts.`;
   } else {
     verdict = "PASS";
-    verdictReason = `Negative 10Y NPV (€${Math.round(npvEur).toLocaleString("en-US")}) — projected arbitrage and peak shaving do not recover turnkey CAPEX at ${(discountRate * 100).toFixed(1)}% WACC.`;
+    verdictReason = `Negative ${years}Y NPV (€${Math.round(npvEur).toLocaleString("en-US")}) — projected arbitrage and peak shaving do not recover turnkey CAPEX at ${(discountRate * 100).toFixed(1)}% WACC.`;
   }
 
   return {

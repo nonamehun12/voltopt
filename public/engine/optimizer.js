@@ -380,14 +380,19 @@ export function solveOptimalDispatch(params, options = {}) {
   const usable = (SOC_MAX_FRAC - SOC_MIN_FRAC) * E;
   const minFeasibleCap = Math.max(avgLoad, loadMax - Math.min(pMax, usable * etaD));
 
-  // Build candidate peak caps including exact loadMax (zero demand-cap restriction)
-  // and slightly above loadMax so charging during high-load off-peak hours is also explored
+  // Build candidate peak caps across [minFeasibleCap, loadMax + pMax] so both
+  // evening peak shaving (M <= loadMax) and smoothed charging caps (M > loadMax)
+  // are jointly optimized whenever gamma > 0.
   const caps = new Set([loadMax, loadMax + pMax]);
   if (gamma > EPS) {
     for (let m = Math.ceil(minFeasibleCap); m < loadMax; m += capStepKw) {
       caps.add(m);
     }
     caps.add(minFeasibleCap);
+    const aboveStep = Math.max(capStepKw, Math.ceil(pMax / 16));
+    for (let m = loadMax + aboveStep; m < loadMax + pMax; m += aboveStep) {
+      caps.add(m);
+    }
   }
 
   let bestResult = null;

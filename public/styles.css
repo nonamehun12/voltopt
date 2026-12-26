@@ -651,8 +651,16 @@ body {
   }
 
   .data-table tr {
-    padding: 0.55rem 0.75rem;
+    padding: 0.6rem 0.75rem;
     border-bottom: 1px solid var(--border);
+  }
+
+  .data-table tbody th {
+    border-bottom: 0;
+    padding: 0 0 0.35rem;
+    font-size: 0.84rem;
+    font-weight: 750;
+    color: var(--ink);
   }
 
   .data-table td {

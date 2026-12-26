@@ -133,7 +133,7 @@ function writeParamsToDom(p) {
 function computeModel(p) {
   const profile = TARIFF_PROFILES[p.profileId] || TARIFF_PROFILES.hupx_summer_duck;
   const pricesMwh = scalePrices(profile.pricesMwh, p.spreadMultiplier);
-  const fullParams = { ...p, pricesMwh, loadKw: profile.loadKw };
+  const fullParams = { ...p, basePricesMwh: profile.pricesMwh, pricesMwh, loadKw: profile.loadKw };
 
   const base = solveBaselineNoBattery(pricesMwh, profile.loadKw, fullParams.demandChargeEurPerKwMonth);
   const naive = solveNaiveTouDispatch(fullParams);
@@ -205,10 +205,20 @@ function renderKpis(m) {
   const hrBadge = document.getElementById("kpiHeadroomBadge");
   hrBadge.className = `pill ${headroom >= 0 ? "pill-emerald" : "pill-rose"}`;
   hrBadge.textContent = `${headroom >= 0 ? "+" : "-"}€${Math.abs(headroom).toFixed(1)} headroom`;
-  const spreadFlipTxt = flips.minBreakevenSpreadMwh !== null ? `€${Math.round(flips.minBreakevenSpreadMwh)}/MWh` : "N/A";
-  const errFlipTxt = mc.misleadingErrorThresholdPct !== null ? `${mc.misleadingErrorThresholdPct}%` : ">100%";
+  const spreadFlipTxt =
+    flips.minBreakevenSpreadMwh !== null
+      ? `€${Math.round(flips.minBreakevenSpreadMwh)}/MWh`
+      : "above 2.5× base spread";
+  const errFlipTxt =
+    mc.perfectNpvEur <= 0
+      ? "already <= €0 at σ = 0%"
+      : mc.misleadingErrorThresholdPct !== null
+        ? `forecast error reaches ${mc.misleadingErrorThresholdPct}%`
+        : "forecast error exceeds 100%";
   document.getElementById("kpiFlipSub").textContent =
-    `Flips BUY <-> PASS if spread < ${spreadFlipTxt} or forecast err >= ${errFlipTxt}`;
+    optFin.npvEur > 0
+      ? `NPV turns <= €0 if spread < ${spreadFlipTxt} or ${errFlipTxt}`
+      : `Already negative NPV; requires CAPEX <= €${flips.maxBreakevenCapexEurPerKwh.toFixed(0)}/kWh or spread >= ${spreadFlipTxt}`;
 
   document.getElementById("sidebarSpreadBadge").textContent = `Spread €${Math.round(spreadMwh)}/MWh`;
   document.getElementById("btnApplyOptimalSize").textContent = `Apply Optimal E* (${sweep.bestSize.capacityKwh} kWh)`;
@@ -240,10 +250,12 @@ function renderDispatchChart(m) {
   const isLight = getEffectiveTheme() === "light";
 
   const cGrid = isLight ? "#d6e2eb" : "#1e3142";
-  const cAxis = isLight ? "#445b70" : "#8ba4bc";
+  const cAxis = isLight ? "#334b60" : "#8ba4bc";
   const cAmber = isLight ? "#d97706" : "#fbbf24";
+  const cAmberText = isLight ? "#92400e" : "#fbbf24";
   const cAmberFill = isLight ? "rgba(217, 119, 6, 0.16)" : "rgba(251, 191, 36, 0.16)";
   const cSky = isLight ? "#0284c7" : "#38bdf8";
+  const cSkyText = isLight ? "#0369a1" : "#38bdf8";
   const cEmerald = isLight ? "#047857" : "#34d399";
   const cRose = isLight ? "#be123c" : "#fb7185";
   const cLoad = isLight ? "#64748b" : "#94a3b8";
@@ -301,10 +313,10 @@ function renderDispatchChart(m) {
     const y = botA - frac * hA;
     svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: cGrid, "stroke-width": 1 }));
     svg.appendChild(
-      svgEl("text", { x: padL - 8, y: y + 3.5, fill: cAmber, "font-size": 10, "text-anchor": "end" }, `€${Math.round(frac * maxPrice)}`)
+      svgEl("text", { x: padL - 8, y: y + 3.5, fill: cAmberText, "font-size": 10, "font-weight": 600, "text-anchor": "end" }, `€${Math.round(frac * maxPrice)}`)
     );
     svg.appendChild(
-      svgEl("text", { x: W - padR + 8, y: y + 3.5, fill: cSky, "font-size": 10, "text-anchor": "start" }, `${Math.round(frac * 100)}%`)
+      svgEl("text", { x: W - padR + 8, y: y + 3.5, fill: cSkyText, "font-size": 10, "font-weight": 600, "text-anchor": "start" }, `${Math.round(frac * 100)}%`)
     );
   }
 
@@ -336,8 +348,9 @@ function renderDispatchChart(m) {
     );
   }
 
-  // Peak Cap horizontal reference line
+  // Peak Cap horizontal reference line (label placed strictly clear of dashed stroke)
   const yCap = botB - (opt.peakGridKw / maxKw) * hB;
+  const yCapLabel = yCap >= topB + 18 ? yCap - 6 : yCap + 14;
   svg.appendChild(
     svgEl("line", {
       x1: padL,
@@ -350,7 +363,7 @@ function renderDispatchChart(m) {
     })
   );
   svg.appendChild(
-    svgEl("text", { x: padL + 6, y: Math.max(topB + 11, yCap - 5), fill: cRose, "font-size": 10, "font-weight": 700 }, `Optimal Peak Cap M* = ${opt.peakGridKw.toFixed(1)} kW`)
+    svgEl("text", { x: padL + 6, y: yCapLabel, fill: cRose, "font-size": 10, "font-weight": 700 }, `Optimal Peak Cap M* = ${opt.peakGridKw.toFixed(1)} kW`)
   );
 
   // Original Load dashed line
@@ -467,8 +480,8 @@ function renderBreakEvenTab(m) {
     flips.minBreakevenSpreadMwh !== null ? `€${flips.minBreakevenSpreadMwh.toFixed(1)} / MWh` : ">2.5x spread";
   document.getElementById("flipSpreadDesc").textContent =
     flips.minBreakevenSpreadRatio !== null
-      ? `${(flips.minBreakevenSpreadRatio * 100).toFixed(1)}% of active daily spot spread (${Math.round(m.spreadMwh)} €/MWh)`
-      : "Even 2.5x current spread does not break even";
+      ? `${(flips.minBreakevenSpreadRatio * 100).toFixed(1)}% of unscaled archetype spread (${Math.round(getPriceSpreadMwh(fullParams.basePricesMwh))} €/MWh)`
+      : "Even 2.5x archetype spread does not break even";
 
   document.getElementById("flipWaccVal").textContent =
     flips.maxBreakevenDiscountRatePct !== null ? `${flips.maxBreakevenDiscountRatePct.toFixed(2)}%` : "N/A";
@@ -478,26 +491,27 @@ function renderBreakEvenTab(m) {
   // Chart 1: Capacity Sweep (0-800 kWh)
   const isLight = getEffectiveTheme() === "light";
   const cGrid = isLight ? "#d6e2eb" : "#1e3142";
-  const cAxis = isLight ? "#445b70" : "#8ba4bc";
+  const cAxis = isLight ? "#334b60" : "#8ba4bc";
   const cEmerald = isLight ? "#047857" : "#34d399";
   const cSky = isLight ? "#0284c7" : "#38bdf8";
+  const cSkyText = isLight ? "#0369a1" : "#38bdf8";
   const cRose = isLight ? "#be123c" : "#fb7185";
 
   const sizeHost = document.getElementById("sizeChartHost");
   const W = 460;
-  const H = 265;
+  const H = 286;
   const padL = 56;
   const padR = 16;
   const padT = 24;
-  const padB = 34;
+  const padB = 46;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
   const npvs = sweep.sizes.map((s) => s.npvEur);
   const rawMin = Math.min(0, ...npvs);
   const rawMax = Math.max(10000, ...npvs);
-  const minY = Math.floor(rawMin / 10000) * 10000;
-  const maxY = Math.ceil((rawMax * 1.12) / 10000) * 10000;
+  const minY = rawMin < 0 ? Math.floor((rawMin * 1.18) / 10000) * 10000 : 0;
+  const maxY = Math.ceil((rawMax * 1.15) / 10000) * 10000;
   const spanY = Math.max(10000, maxY - minY);
   const yAt = (v) => padT + ((maxY - v) / spanY) * plotH;
 
@@ -505,8 +519,10 @@ function renderBreakEvenTab(m) {
   for (let i = 0; i <= 4; i++) {
     const val = minY + (i / 4) * spanY;
     const y = yAt(val);
+    const kVal = Math.round(Math.abs(val) / 1000);
+    const tickTxt = kVal === 0 ? "€0k" : `${val > 0 ? "" : "-"}€${kVal}k`;
     svgSize.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: cGrid, "stroke-width": 1 }));
-    svgSize.appendChild(svgEl("text", { x: padL - 7, y: y + 3.5, fill: cAxis, "font-size": 9.5, "text-anchor": "end" }, `${val >= 0 ? "" : "-"}€${Math.round(Math.abs(val) / 1000)}k`));
+    svgSize.appendChild(svgEl("text", { x: padL - 7, y: y + 3.5, fill: cAxis, "font-size": 9.5, "text-anchor": "end" }, tickTxt));
   }
 
   // Zero line
@@ -523,26 +539,28 @@ function renderBreakEvenTab(m) {
     const barH = Math.max(2, Math.abs(yVal - y0));
     const isBest = row.capacityKwh === sweep.bestSize.capacityKwh;
     const fill = isBest ? cSky : row.npvEur >= 0 ? cEmerald : cRose;
+    const kVal = Math.round(Math.abs(row.npvEur) / 1000);
+    const barLbl = kVal === 0 ? "0k" : `${row.npvEur > 0 ? "+" : "-"}${kVal}k`;
 
-    svgSize.appendChild(svgEl("rect", { x: cx - barW / 2, y: barY, width: barW, height: barH, rx: 4, fill, opacity: isBest ? 1 : 0.8 }));
+    svgSize.appendChild(svgEl("rect", { x: cx - barW / 2, y: barY, width: barW, height: barH, rx: 4, fill, opacity: isBest ? 1 : 0.82 }));
     svgSize.appendChild(
-      svgEl("text", { x: cx, y: row.npvEur >= 0 ? barY - 5 : barY + barH + 11, fill: isBest ? cSky : cAxis, "font-size": 9, "font-weight": isBest ? 800 : 600, "text-anchor": "middle" }, `${row.npvEur >= 0 ? "+" : "-"}${Math.round(Math.abs(row.npvEur) / 1000)}k`)
+      svgEl("text", { x: cx, y: row.npvEur >= 0 ? barY - 5 : Math.min(padT + plotH + 10, barY + barH + 11), fill: isBest ? cSkyText : cAxis, "font-size": 9, "font-weight": isBest ? 800 : 600, "text-anchor": "middle" }, barLbl)
     );
     svgSize.appendChild(
-      svgEl("text", { x: cx, y: H - 12, fill: isBest ? cSky : cAxis, "font-size": 9.5, "font-weight": isBest ? 800 : 500, "text-anchor": "middle" }, `${row.capacityKwh}`)
+      svgEl("text", { x: cx, y: H - 22, fill: isBest ? cSkyText : cAxis, "font-size": 9.5, "font-weight": isBest ? 800 : 500, "text-anchor": "middle" }, `${row.capacityKwh}`)
     );
   });
-  svgSize.appendChild(svgEl("text", { x: padL + plotW / 2, y: H - 1, fill: cAxis, "font-size": 9, "text-anchor": "middle" }, "Battery Capacity E (kWh) — Sky Bar = Optimal E*"));
+  svgSize.appendChild(svgEl("text", { x: padL + plotW / 2, y: H - 6, fill: cAxis, "font-size": 9.5, "text-anchor": "middle" }, "Battery Capacity E (kWh) — Sky Bar = Optimal E*"));
   sizeHost.replaceChildren(svgSize);
 
   // Chart 2: 7x7 2D BUY/PASS Break-Even Phase Heatmap
   const phaseHost = document.getElementById("phaseChartHost");
   const PW = 460;
-  const PH = 265;
+  const PH = 286;
   const pL = 62;
   const pR = 12;
-  const pT = 16;
-  const pB = 38;
+  const pT = 14;
+  const pB = 46;
   const gW = PW - pL - pR;
   const gH = PH - pT - pB;
   const cols = grid.capexValues.length;
@@ -611,9 +629,9 @@ function renderBreakEvenTab(m) {
 
   grid.capexValues.forEach((cap, c) => {
     const cx = pL + (c + 0.5) * cellW;
-    svgPhase.appendChild(svgEl("text", { x: cx, y: PH - 18, fill: cAxis, "font-size": 9.5, "text-anchor": "middle" }, `€${cap}`));
+    svgPhase.appendChild(svgEl("text", { x: cx, y: PH - 22, fill: cAxis, "font-size": 9.5, "text-anchor": "middle" }, `€${cap}`));
   });
-  svgPhase.appendChild(svgEl("text", { x: pL + gW / 2, y: PH - 4, fill: cAxis, "font-size": 9, "text-anchor": "middle" }, "Turnkey BESS CAPEX (€/kWh) · Y-Axis = Spread Scale (★ Active)"));
+  svgPhase.appendChild(svgEl("text", { x: pL + gW / 2, y: PH - 6, fill: cAxis, "font-size": 9.5, "text-anchor": "middle" }, "Turnkey BESS CAPEX (€/kWh) · Y-Axis = Spread Scale (★ Active)"));
 
   phaseHost.replaceChildren(svgPhase);
 }
@@ -628,23 +646,27 @@ function renderStressTab(m) {
   document.getElementById("mcProbVal").textContent = `${mc.probPositiveNpvPct.toFixed(1)}%`;
   document.getElementById("mcSeedSub").textContent = `N = ${mc.runs} runs · Seed ${mc.seed}`;
   document.getElementById("mcMisleadVal").textContent =
-    mc.misleadingErrorThresholdPct !== null ? `σ >= ${mc.misleadingErrorThresholdPct}%` : "σ > 100%";
+    mc.perfectNpvEur <= 0
+      ? "Already <= €0"
+      : mc.misleadingErrorThresholdPct !== null
+        ? `σ >= ${mc.misleadingErrorThresholdPct}%`
+        : "σ > 100%";
 
   // Histogram SVG
   const isLight = getEffectiveTheme() === "light";
   const cGrid = isLight ? "#d6e2eb" : "#1e3142";
-  const cAxis = isLight ? "#445b70" : "#8ba4bc";
+  const cAxis = isLight ? "#334b60" : "#8ba4bc";
   const cEmerald = isLight ? "#047857" : "#34d399";
   const cRose = isLight ? "#be123c" : "#fb7185";
-  const cSky = isLight ? "#0284c7" : "#38bdf8";
-  const cAmber = isLight ? "#d97706" : "#fbbf24";
+  const cSkyText = isLight ? "#0369a1" : "#38bdf8";
+  const cAmberText = isLight ? "#92400e" : "#fbbf24";
 
   const host = document.getElementById("mcChartHost");
   const W = 760;
-  const H = 240;
+  const H = 256;
   const padL = 52;
   const padR = 24;
-  const padT = 30;
+  const padT = 44;
   const padB = 34;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
@@ -679,34 +701,50 @@ function renderStressTab(m) {
     svg.appendChild(svgEl("rect", { x, y, width: Math.max(4, binW - 4), height: bh, rx: 3, fill: binMid >= 0 ? cEmerald : cRose, opacity: 0.8 }));
   });
 
-  // Reference vertical lines: Zero, Median, Perfect Foresight
+  // Reference vertical lines with collision-avoiding vertical label rows
   const refs = [
-    { v: 0, color: cRose, label: "€0 Break-Even", yOff: 12 },
-    { v: mc.medianNpvEur, color: cSky, label: `Median ${fmtEur(mc.medianNpvEur, true)}`, yOff: 23 },
-    { v: mc.perfectNpvEur, color: cAmber, label: `Perfect ${fmtEur(mc.perfectNpvEur, true)}`, yOff: 12 }
-  ];
+    { v: 0, color: cRose, label: "€0 Break-Even" },
+    { v: mc.medianNpvEur, color: cSkyText, label: `Median ${fmtEur(mc.medianNpvEur, true)}` },
+    { v: mc.perfectNpvEur, color: cAmberText, label: `Perfect ${fmtEur(mc.perfectNpvEur, true)}` }
+  ].map((r) => ({ ...r, rx: Math.max(padL, Math.min(W - padR, xAt(r.v))) }));
+
+  const rowY = [13, 25, 37];
+  const usedRows = [];
   for (const ref of refs) {
-    const rx = Math.max(padL, Math.min(W - padR, xAt(ref.v)));
-    svg.appendChild(svgEl("line", { x1: rx, y1: padT, x2: rx, y2: padT + plotH, stroke: ref.color, "stroke-width": 2, "stroke-dasharray": "4 3" }));
-    const anchor = rx > W - 120 ? "end" : rx < padL + 90 ? "start" : "middle";
-    svg.appendChild(svgEl("text", { x: rx, y: ref.yOff, fill: ref.color, "font-size": 10, "font-weight": 700, "text-anchor": anchor }, ref.label));
+    let rowIdx = 0;
+    while (
+      rowIdx < rowY.length - 1 &&
+      usedRows.some((u) => u.rowIdx === rowIdx && Math.abs(u.rx - ref.rx) < 125)
+    ) {
+      rowIdx++;
+    }
+    usedRows.push({ rowIdx, rx: ref.rx });
+    svg.appendChild(svgEl("line", { x1: ref.rx, y1: padT, x2: ref.rx, y2: padT + plotH, stroke: ref.color, "stroke-width": 2, "stroke-dasharray": "4 3" }));
+    const anchor = ref.rx > W - 125 ? "end" : ref.rx < padL + 95 ? "start" : "middle";
+    svg.appendChild(svgEl("text", { x: ref.rx, y: rowY[rowIdx], fill: ref.color, "font-size": 10, "font-weight": 700, "text-anchor": anchor }, ref.label));
   }
 
   for (let i = 0; i <= 5; i++) {
     const val = minVal + (i / 5) * span;
+    const kVal = Math.round(Math.abs(val) / 1000);
+    const lbl = kVal === 0 ? "€0k" : `${val > 0 ? "+" : "-"}€${kVal}k`;
     svg.appendChild(
-      svgEl("text", { x: padL + (i / 5) * plotW, y: H - 12, fill: cAxis, "font-size": 10, "text-anchor": "middle" }, `${val >= 0 ? "+" : "-"}€${Math.round(Math.abs(val) / 1000)}k`)
+      svgEl("text", { x: padL + (i / 5) * plotW, y: H - 12, fill: cAxis, "font-size": 10, "text-anchor": "middle" }, lbl)
     );
   }
   host.replaceChildren(svg);
 
   // Limitations list
   const lim = document.getElementById("limitationsList");
+  const errSummary =
+    mc.perfectNpvEur <= 0
+      ? "Under this preset, even perfect-foresight dispatch produces negative NPV (already PASS at σ = 0%)."
+      : `Deterministic perfect-foresight dispatch misleads (predicting NPV > €0 while realized median NPV turns <= €0) once day-ahead forecast error reaches ${mc.misleadingErrorThresholdPct !== null ? "σ >= " + mc.misleadingErrorThresholdPct + "%" : ">100%"} or spreads compress below ${m.flips.minBreakevenSpreadMwh !== null ? "€" + m.flips.minBreakevenSpreadMwh.toFixed(0) + "/MWh" : "break-even"}.`;
   lim.replaceChildren(
-    el("li", "", `Perfect-Foresight Bias: At σ = ${mc.errorPct}% day-ahead price forecast error, real-world dispatch forfeits ${mc.foresightBiasPct.toFixed(2)}% of ideal daily savings (${fmtEurDec(mc.perfectDailySavingEur, 2)} -> ${fmtEurDec(mc.meanRealizedDailySavingEur, 2)}/day). Deterministic optimization misleads whenever forecast error reaches ${mc.misleadingErrorThresholdPct !== null ? "σ >= " + mc.misleadingErrorThresholdPct + "%" : ">100%"} or spreads compress below ${m.flips.minBreakevenSpreadMwh !== null ? "€" + m.flips.minBreakevenSpreadMwh.toFixed(0) + "/MWh" : "break-even"}.`),
+    el("li", "", `Perfect-Foresight Bias: At σ = ${mc.errorPct}% day-ahead price forecast error, real-world dispatch forfeits ${mc.foresightBiasPct.toFixed(2)}% of ideal daily savings (${fmtEurDec(mc.perfectDailySavingEur, 2)} -> ${fmtEurDec(mc.meanRealizedDailySavingEur, 2)}/day). ${errSummary}`),
+    el("li", "", "DP Grid Discretization Trade-Off: Using 40 uniform SoC states (2% usable capacity step) and 4 kW peak-cap steps keeps interactive browser solving under ~10 ms while remaining within ~2% of a 160-state fine grid on arbitrage profiles (larger relative gap on very tight low-spread regimes where absolute savings are small)."),
     el("li", "", "Single Representative Archetype Day: Scaling one 24h tariff curve across 365 days smooths seasonal summer/winter variance; evaluating both HUPX Summer Duck and EPEX Winter Peak presets brackets seasonal exposure."),
-    el("li", "", "Linear Cycle Wear Approximation: Real LiFePO4 aging depends nonlinearly on ambient temperature, C-rate, and high-SoC dwell time; bounding operation to 10%–90% SoC plus 2%/yr annual fade mitigates but does not eliminate thermal risk."),
-    el("li", "", "Hourly Settlement & Regulatory Policy Risk: European intraday markets settle on 15-minute blocks and grid operators can revise monthly peak-demand tariffs (γ) mid-horizon.")
+    el("li", "", "Linear Cycle Wear & Hourly Settlement: Real LiFePO4 aging depends nonlinearly on temperature and C-rate, and European intraday markets settle on 15-minute intervals while grid operators can revise demand charges (γ) mid-horizon.")
   );
 }
 
