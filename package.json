@@ -1,0 +1,11 @@
+{
+  "name": "voltopt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bellman DP Commercial Battery Storage (BESS) Optimizer, 10-Year NPV Capital Budgeting & Seeded Forecast-Error Stress Model",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "reproduce": "node scripts/reproduce.mjs"
+  }
+}
