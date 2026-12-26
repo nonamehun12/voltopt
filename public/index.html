@@ -13,7 +13,7 @@
   <meta property="og:description" content="Bellman DP dispatch optimizer, analytical LP upper-bound validation, exact CAPEX/spread flip points, and deterministic seeded forecast-error analysis." />
   <meta property="og:image" content="https://voltopt.vercel.app/og-image.png" />
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-  <link rel="stylesheet" href="/styles.css?v=1.0" />
+  <link rel="stylesheet" href="/styles.css?v=1.1" />
 </head>
 <body>
   <header class="topbar">
@@ -23,7 +23,7 @@
         <div class="brand-row">
           <h1>VoltOpt</h1>
           <span class="pill pill-accent">Optimization &amp; Decision Science</span>
-          <span class="pill pill-muted">Bellman DP · Seed 20261227</span>
+          <span id="headerSeedBadge" class="pill pill-muted">Bellman DP · Seed 20261227</span>
         </div>
         <p class="subtitle">Commercial Battery Energy Storage (BESS) Dispatch Optimizer, 10Y NPV Capital Budgeting &amp; Break-Even Decision Model</p>
       </div>
@@ -275,7 +275,10 @@
                   <h3>Seeded Monte Carlo Realized 10Y NPV Distribution (Deterministic Mulberry32 PRNG)</h3>
                   <p id="mcChartSub" class="card-sub">Controller optimizes on noisy day-ahead forecasts, then settles physically at true spot prices.</p>
                 </div>
-                <button type="button" id="btnRerunMc" class="btn btn-secondary">Re-Run Seed</button>
+                <div class="topbar-actions">
+                  <button type="button" id="btnRerunMc" class="btn btn-secondary">Verify Seed</button>
+                  <button type="button" id="btnNewSeed" class="btn btn-secondary">New Seed</button>
+                </div>
               </div>
               <div id="mcChartHost" class="chart-host"></div>
             </div>
@@ -339,6 +342,6 @@
     <span>VoltOpt · Built for Global Mathematical Modeling &amp; Innovation Challenge 2026 · Optimization &amp; Decision Science Track · Zero-Tracking Client-Side Math Engine</span>
   </footer>
 
-  <script type="module" src="/app.js?v=1.0"></script>
+  <script type="module" src="/app.js?v=1.1"></script>
 </body>
 </html>

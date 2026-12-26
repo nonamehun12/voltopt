@@ -128,3 +128,14 @@ test("Review #10: Expanded RF #1/#5 coverage across all profiles, cRate=1.0, CSV
   // Review #9: Stacked table styling covers tbody th row headers
   assert.ok(css.includes(".data-table tbody th"));
 });
+
+test("UX Audit: Top seed badge updates dynamically, numeric inputs bind live input events, and downloads defer revokeObjectURL", () => {
+  const html = fs.readFileSync("public/index.html", "utf8");
+  const appJs = fs.readFileSync("public/app.js", "utf8");
+
+  assert.ok(html.includes('id="headerSeedBadge"'), "Topbar seed pill must have id=headerSeedBadge");
+  assert.ok(html.includes('id="btnNewSeed"'), "Stress tab should expose a 1-click New Seed button");
+  assert.ok(appJs.includes('getElementById("headerSeedBadge")'), "app.js must dynamically update #headerSeedBadge");
+  assert.ok(appJs.includes('addEventListener("input"'), "Numeric inputs must bind live debounced input listener");
+  assert.ok(appJs.includes("setTimeout(() => URL.revokeObjectURL"), "Blob download must defer URL.revokeObjectURL for Safari");
+});

@@ -221,6 +221,8 @@ function renderKpis(m) {
       : `Already negative NPV; requires CAPEX <= €${flips.maxBreakevenCapexEurPerKwh.toFixed(0)}/kWh or spread >= ${spreadFlipTxt}`;
 
   document.getElementById("sidebarSpreadBadge").textContent = `Spread €${Math.round(spreadMwh)}/MWh`;
+  const headerSeed = document.getElementById("headerSeedBadge");
+  if (headerSeed) headerSeed.textContent = `Bellman DP · Seed ${fullParams.seed}`;
   document.getElementById("btnApplyOptimalSize").textContent = `Apply Optimal E* (${sweep.bestSize.capacityKwh} kWh)`;
 
   // Proof list
@@ -803,7 +805,7 @@ function downloadBlob(filename, content, mime) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function setupTabs() {
@@ -848,8 +850,7 @@ function init() {
   writeParamsToDom(PAPER_SCENARIO);
   recalculate();
 
-  const inputIds = [
-    "profileSelect",
+  const numericIds = [
     "inputCapacity",
     "inputCRate",
     "inputCapex",
@@ -861,8 +862,17 @@ function init() {
     "inputForecastErr",
     "inputSeed"
   ];
-  for (const id of inputIds) {
-    document.getElementById(id)?.addEventListener("change", recalculate);
+  let debounceTimer = null;
+  const scheduleRecalc = () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(recalculate, 140);
+  };
+  document.getElementById("profileSelect")?.addEventListener("change", recalculate);
+  for (const id of numericIds) {
+    const node = document.getElementById(id);
+    if (!node) continue;
+    node.addEventListener("change", recalculate);
+    node.addEventListener("input", scheduleRecalc);
   }
 
   document.getElementById("btnThemeToggle")?.addEventListener("click", toggleTheme);
@@ -884,7 +894,28 @@ function init() {
     recalculate();
   });
 
-  document.getElementById("btnRerunMc")?.addEventListener("click", recalculate);
+  document.getElementById("btnRerunMc")?.addEventListener("click", () => {
+    const prevMedian = state.lastModel?.mc.medianNpvEur;
+    recalculate();
+    const sub = document.getElementById("mcChartSub");
+    if (sub && prevMedian !== undefined && state.lastModel) {
+      const same = Math.abs(prevMedian - state.lastModel.mc.medianNpvEur) < 1e-6;
+      sub.textContent = same
+        ? `Determinism verified: Seed ${state.params.seed} reproduced exact identical Median NPV (${fmtEur(state.lastModel.mc.medianNpvEur, true)}).`
+        : `Updated Monte Carlo distribution for Seed ${state.params.seed}.`;
+    }
+  });
+
+  document.getElementById("btnNewSeed")?.addEventListener("click", () => {
+    const nextSeed = Math.floor(100000 + Math.random() * 89999999);
+    const seedInput = document.getElementById("inputSeed");
+    if (seedInput) seedInput.value = String(nextSeed);
+    recalculate();
+    const sub = document.getElementById("mcChartSub");
+    if (sub && state.lastModel) {
+      sub.textContent = `Sampled new PRNG Seed ${nextSeed} — Median realized NPV: ${fmtEur(state.lastModel.mc.medianNpvEur, true)} (Bellman DP stays deterministic).`;
+    }
+  });
 
   document.getElementById("btnExportCsv")?.addEventListener("click", () => {
     if (!state.lastModel) return;
